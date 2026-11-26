@@ -4,22 +4,21 @@
 //   node test/ui-test.mjs                       fixture repos and sessions (temp folder), every check
 //   node test/ui-test.mjs --real [--repo <part of a worktree path>] [--grep <text>]
 //                                               this machine's live sessions, read-only, fewer checks
-// Screenshots go to test/output/<fixture|real>/ (git-ignored: real ones show real paths and code).
+// Screenshots go to <temp>/orca-worktree-slots-ui/<fixture|real>/ (or --out <dir>), outside the plugin
+// folder: Orca Settings Sync copies that folder, git-ignored files included, and real shots show real code.
 // Set BROWSER=<path to msedge.exe / chrome.exe> to pick the browser.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
 import { normalizePath } from '../src/paths.mjs';
 import { startHarness } from './harness.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const isReal = args.includes('--real');
 const argOf = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
-const OUT = join(ROOT, 'test', 'output', isReal ? 'real' : 'fixture');
+const OUT = argOf('--out', join(tmpdir(), 'orca-worktree-slots-ui', isReal ? 'real' : 'fixture'));
 const WIDTH = 380;
 const NARROW_WIDTH = 280;
 const HEIGHT = 900;

@@ -120,12 +120,13 @@ Mod đổi định dạng file claim / registry thì sửa `src/sessions.mjs` ch
 
 ```powershell
 node --test "test/*.test.mjs"      # 36 test: parser, board trên repo git thật trong thư mục tạm, file browser (scan + ripgrep), worker với Orca giả
-node test/ui-test.mjs              # panel trong Edge headless với worker thật + repo giả: 22 bước, ảnh ở test/output/fixture/
-node test/ui-test.mjs --real --repo leaderboard --grep RetryOutcome   # với session thật của máy này, chỉ đọc; ảnh ở test/output/real/
+node test/ui-test.mjs              # panel trong Edge headless với worker thật + repo giả: 22 bước, ảnh ở %TEMP%\orca-worktree-slots-ui\fixture\
+node test/ui-test.mjs --real --repo leaderboard --grep RetryOutcome   # với session thật của máy này, chỉ đọc; ảnh ở %TEMP%\orca-worktree-slots-ui\real\
 orca plugin validate . --json
 ```
 
-`test/output/` không commit (ảnh bản `--real` có đường dẫn và code thật).
+Ảnh test nằm ngoài thư mục plugin (đổi bằng `--out <thư mục>`): Orca Settings Sync chép cả thư mục plugin
+dev, kể cả file git bỏ qua, mà ảnh `--real` có đường dẫn và code thật.
 
 Muốn xem panel trong trình duyệt (không cần Orca): chạy `test/harness.mjs` qua PM2 như mọi dev server
 (`G:\pm2-local-services`, khối `tmp-worktree-slots-harness` chạy

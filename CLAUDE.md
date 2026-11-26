@@ -25,6 +25,9 @@ to load it and the file reading order: `README.md` (Vietnamese). Read it before 
 - **Light and dark.** Colors are tokens on `:root` in `panel/style.css`, switched by
   `prefers-color-scheme`, the Sáng / Tối buttons (localStorage, wrapped in try/catch) and Orca's own
   `--orca-*` variables when following Orca. Check both themes (the UI test shoots both).
+- Nothing generated goes inside this folder (screenshots, logs, caches): Orca Settings Sync copies the
+  whole dev-plugin folder to Khoa's sync repo and other machines, git-ignored files included, and Orca
+  caps a plugin at 2,000 files / 50 MiB.
 - Code comments in English; README, commit messages and panel text in Vietnamese. Commit messages have
   no trailers.
 - Never approve the plugin in Orca on Khoa's behalf: print the `--approve <fingerprint>` command Orca
@@ -36,7 +39,7 @@ to load it and the file reading order: `README.md` (Vietnamese). Read it before 
 
 ```powershell
 node --test "test/*.test.mjs"
-node test/ui-test.mjs                # fixture, every UI check, screenshots in test/output/fixture/
+node test/ui-test.mjs                # fixture, every UI check, screenshots in %TEMP%\orca-worktree-slots-ui\fixture\
 orca plugin validate . --json
 ```
 
