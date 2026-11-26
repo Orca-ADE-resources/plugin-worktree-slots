@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "worktree-slots",
+  "name": "Worktree slots",
+  "version": "0.1.0",
+  "description": "Các session Claude Code đang giữ repo / worktree nào (như /slots của mod worktree-slots), bấm một repo để duyệt cây file, tìm tên và nội dung file trong đó, hoặc nhảy Orca sang Explorer / Search / editor của workspace đó.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "worker.mjs",
+  "contributes": {
+    "panels": [
+      {
+        "id": "slots",
+        "title": "Worktree slots",
+        "icon": "branch",
+        "entry": "panel/index.html",
+        "ui": "html"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    }
+  ]
+}

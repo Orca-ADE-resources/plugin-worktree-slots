@@ -1,0 +1,4 @@
+.orca/
+node_modules/
+# Screenshots of the UI test against this machine's real sessions: they show real paths and code.
+test/output/

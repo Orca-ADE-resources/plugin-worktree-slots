@@ -1,0 +1,14 @@
+{
+  "name": "orca-worktree-slots",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Orca plugin: the git worktrees each Claude Code session holds (worktree-slots mod), with a file browser and Names / Contents search for each.",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\"",
+    "test:ui": "node test/ui-test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Worktree slots</title>
+<script src="theme.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="title">
+    <h1>Worktree slots</h1>
+    <span id="summary" class="muted small"></span>
+  </div>
+  <div class="tools">
+    <button id="refresh" class="icon-btn" type="button" title="Đọc lại sessions, worktree và số thay đổi ngay">⟳</button>
+    <div class="seg" role="group" aria-label="Giao diện">
+      <button type="button" data-theme-set="light" title="Nền sáng">Sáng</button>
+      <button type="button" data-theme-set="dark" title="Nền tối">Tối</button>
+      <button type="button" data-theme-set="system" title="Sáng / tối theo hệ thống">Tự động</button>
+    </div>
+  </div>
+</header>
+
+<div id="message" class="message" hidden></div>
+
+<!-- 1. Sessions and the worktrees each holds. -->
+<main id="list-view">
+  <input id="filter" class="field" type="search" placeholder="Lọc session, repo, nhánh…" autocomplete="off" spellcheck="false">
+  <div id="sessions"></div>
+  <div id="footer" class="muted small footer"></div>
+</main>
+
+<!-- 2. One worktree: Orca actions, file tree, Names / Contents search. -->
+<main id="browse-view" hidden>
+  <div class="crumb">
+    <button id="back-to-list" class="link-btn" type="button">← Slots</button>
+  </div>
+  <section class="wt-head">
+    <div class="wt-title"><span class="repo-icon">▦</span><span id="wt-name"></span><span id="wt-chips" class="chips"></span></div>
+    <div id="wt-branch" class="mono small branch"></div>
+    <div id="wt-path" class="mono small muted path" title=""></div>
+  </section>
+  <div id="orca-actions" class="actions"></div>
+  <div class="search">
+    <input id="query" class="field" type="search" placeholder="Tìm trong worktree…" autocomplete="off" spellcheck="false">
+    <div class="search-bar">
+      <div class="tabs" role="tablist">
+        <button type="button" role="tab" data-mode="names">Tên</button>
+        <button type="button" role="tab" data-mode="contents">Nội dung</button>
+      </div>
+      <div id="grep-options" class="opts">
+        <button type="button" class="opt" data-opt="caseSensitive" title="Phân biệt hoa thường">Aa</button>
+        <button type="button" class="opt" data-opt="wholeWord" title="Nguyên từ">ab</button>
+        <button type="button" class="opt" data-opt="regex" title="Biểu thức chính quy">.*</button>
+      </div>
+    </div>
+  </div>
+  <div id="results-info" class="muted small info"></div>
+  <div id="results"></div>
+</main>
+
+<!-- 3. One file, read-only. -->
+<main id="file-view" hidden>
+  <div class="crumb file-crumb">
+    <button id="back-to-browse" class="link-btn" type="button">← Quay lại</button>
+    <button id="open-in-orca" class="btn" type="button" hidden>Mở trong Orca</button>
+  </div>
+  <div id="file-path" class="mono small file-path"></div>
+  <div id="file-info" class="muted small info"></div>
+  <div id="file-body" class="code"></div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
