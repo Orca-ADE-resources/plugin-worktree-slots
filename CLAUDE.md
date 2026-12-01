@@ -2,7 +2,9 @@
 
 Orca plugin `local.worktree-slots`: a right-sidebar panel (`panel/`, HTML) backed by a Node worker
 (`worker.mjs`, `trusted-worker`) that shows which git worktrees each live Claude Code session holds, and a
-read-only file browser (tree, Names, Contents, viewer) for each. What it does, how it reads the slots, how
+read-only file browser (tree, Names, Contents, viewer) for each. Sessions are named as Orca's sidebar
+names their chat (workspace + chat title, `src/agents.mjs`: Orca's `agents.list` `sessionId` is Claude's
+own session id), one collapsed card each that opens on the worktrees it holds. What it does, how it reads the slots, how
 to load it and the file reading order: `README.md` (Vietnamese). Read it before changing anything.
 
 ## Rules
@@ -50,8 +52,10 @@ Look at the screenshots. For a change that touches the live board, also
 
 1. `orca plugin dev load G:\code-plugin-orca-worktree-slots --json`, then run the `--approve` command it
    prints (Khoa). Expected: `orca plugin list --json` shows `local.worktree-slots` enabled.
-2. `orca plugin open local.worktree-slots --panel slots`. Expected: every running Claude Code session that
-   holds a worktree, with its worktrees, branch, `✎` counts after a few seconds.
+2. `orca plugin open local.worktree-slots --panel slots`. Expected: one closed card per running Claude Code
+   session that holds a worktree, titled with its Orca workspace (`Leaderboard`) and chat title as in
+   Orca's left sidebar; `ngoài Orca` on a session run in a plain terminal. Press a card: its worktrees,
+   branch, `✎` counts after a few seconds; **Mở chat trong Orca** focuses that chat's terminal.
 3. Start or stop a Claude Code session. Expected: it appears / disappears within 5 s.
 4. Bấm một worktree của repo khác repo Orca đang mở → tab Nội dung → gõ một từ có trong repo đó.
    Expected: các dòng khớp; bấm một dòng → file mở ở đúng dòng, chữ được tô.

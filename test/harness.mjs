@@ -1,15 +1,19 @@
 // The panel in a normal browser, for the UI test: serves panel/ with a stand-in for Orca's frame API
 // (window.orca) whose plugin.request goes to the real worker (worker.mjs) in this process. Orca's host
-// is faked: workspace.list answers from the fixture (or `orca worktree list --json` with --real), and
-// every Orca action (workspace.open, editor.open, commands.run) is only recorded, never sent to Orca.
+// is faked: workspace.list and agents.list answer from the fixture (with --real, from `orca worktree list
+// --json` and `orca agent list --json`, Claude's session id taken from Orca's claude-agent-views.json),
+// and every Orca action (workspace.open, editor.open, commands.run, terminal.focus) is only recorded,
+// never sent to Orca.
 //   import { startHarness } from './harness.mjs'      (test/ui-test.mjs)
 //   node test/harness.mjs [--fixture] [--port <n>]  serves it until Ctrl-C (start it through PM2)
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import http from 'node:http';
 import { dirname, extname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+import { createAgents } from '../src/agents.mjs';
 import { createBoard } from '../src/board.mjs';
 import { createFiles } from '../src/files.mjs';
 import { createWorkspaces } from '../src/workspaces.mjs';
@@ -23,6 +27,7 @@ const HOST = '127.0.0.1';
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8' };
 const MAX_BODY_BYTES = 64 * 1024;
 const ORCA_CLI_TIMEOUT_MS = 20_000;
+const FIXTURE_CHAT = 'Leaderboard tiếp nối handoff 2026-11-27';
 
 // What Orca's frame gives a panel: window.orca with plugin.request, on(), and a light / dark class on
 // <html> plus its --orca-* theme variables (here a dark theme, or light with ?orcaTheme=light).
@@ -53,14 +58,26 @@ const SHIM = `(function () {
 export async function startHarness({ fixture = true, port = 0 } = {}) {
   const fx = fixture ? makeFixture() : null;
   const rows = fx
-    ? [{ id: 'ws-ldb', kind: 'worktree', name: 'feature/leaderboard', path: fx.ldb, branch: 'feature/leaderboard', hostId: 'local' }]
+    ? [
+      { id: 'ws-server', kind: 'worktree', name: 'Leaderboard', project: 'drone-server', path: fx.server, branch: 'main', hostId: 'local' },
+      { id: 'ws-ldb', kind: 'worktree', name: 'feature/leaderboard', project: 'drone-server', path: fx.ldb, branch: 'feature/leaderboard', hostId: 'local' },
+    ]
     : orcaWorkspaces();
+  const agents = fx
+    ? [
+      { workspaceId: 'ws-server', terminalId: 'term-server', title: FIXTURE_CHAT, agent: 'claude', state: 'working', stateStartedAt: Date.now(), sessionId: 'sess-server' },
+      { workspaceId: 'ws-ldb', terminalId: 'term-ldb', title: 'Review LDB-269', agent: 'claude', state: 'blocked', stateStartedAt: Date.now(), sessionId: 'sess-ldb' },
+    ]
+    : orcaAgents();
   const calls = [];
   const handlers = new Map();
   const host = {
     async call(method, params) {
       if (method === 'workspace.list') {
         return { workspaces: rows, truncated: false };
+      }
+      if (method === 'agents.list') {
+        return { agents: agents.filter((a) => a.workspaceId === params.workspaceId).map(({ workspaceId, ...agent }) => agent) };
       }
 
       calls.push({ method, params });
@@ -69,7 +86,7 @@ export async function startHarness({ fixture = true, port = 0 } = {}) {
   };
   const orca = { host, log: () => {}, panels: { handle: (name, fn) => handlers.set(name, fn) } };
   const board = fx ? createBoard({ dirs: [fx.config], listProcesses: async () => fx.processes }) : createBoard();
-  setup(orca, { board, files: createFiles(), workspaces: createWorkspaces(host) });
+  setup(orca, { board, files: createFiles(), workspaces: createWorkspaces(host), agents: createAgents(host) });
 
   const server = http.createServer((req, res) => {
     serve(req, res, handlers).catch((err) => send(res, 500, 'text/plain', String(err)));
@@ -154,7 +171,20 @@ function send(res, status, type, text) {
 function orcaWorkspaces() {
   try {
     const answer = JSON.parse(execFileSync('orca', ['worktree', 'list', '--json'], { encoding: 'utf8', timeout: ORCA_CLI_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] }));
-    return (answer?.result?.worktrees ?? []).map((w) => ({ id: w.id, kind: 'worktree', name: w.displayName, path: w.path, branch: w.branch, hostId: w.hostId ?? 'local' }));
+    return (answer?.result?.worktrees ?? []).map((w) => ({ id: w.id, kind: 'worktree', name: w.displayName, project: w.repo ?? null, path: w.path, branch: w.branch, hostId: w.hostId ?? 'local' }));
+  } catch {
+    return [];
+  }
+}
+
+// The real Orca's agents, as agents.list would give them: the CLI names Orca's own session id, so Claude's
+// comes from the pane → session map Orca keeps for its Claude Code hooks (read-only).
+function orcaAgents() {
+  try {
+    const answer = JSON.parse(execFileSync('orca', ['agent', 'list', '--json'], { encoding: 'utf8', timeout: ORCA_CLI_TIMEOUT_MS, stdio: ['ignore', 'pipe', 'ignore'] }));
+    const views = JSON.parse(readFileSync(join(process.env.APPDATA ?? '', 'orca', 'agent-hooks', 'claude-agent-views.json'), 'utf8'));
+    const sessionOf = new Map((views?.sessions ?? []).map((v) => [v.paneKey, v.sessionId]));
+    return (answer?.result?.agents ?? []).map((a) => ({ workspaceId: a.worktreeId, terminalId: a.paneKey, title: a.title, agent: a.agent, state: a.state, stateStartedAt: a.updatedAt, sessionId: sessionOf.get(a.paneKey) ?? null }));
   } catch {
     return [];
   }

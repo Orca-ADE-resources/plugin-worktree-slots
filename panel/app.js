@@ -1,6 +1,7 @@
 // Panel of the Orca plugin "Worktree slots" (../orca-plugin.json). Panels have no file system: every
 // read goes to the plugin's worker (../worker.mjs) through orca.plugin.request. Three views:
-//   list    the live Claude Code sessions and the worktrees each holds, re-read every few seconds
+//   list    the live Claude Code sessions, named as Orca's sidebar names their chat, each a card that
+//           opens on the worktrees it holds; re-read every few seconds
 //   browse  one worktree: Orca actions, its file tree, a Names / Contents search like Orca's own
 //   file    one file, read-only, at the line a search hit points to
 (function () {
@@ -23,6 +24,9 @@
   var DAY_MS = 24 * HOUR_MS;
   var STATUS_WORDS = { busy: 'đang làm', idle: 'rảnh', waiting: 'chờ bạn', shell: 'shell' };
   var HOW_WORDS = { runs: 'chạy ở đây', edits: 'đã sửa' };
+  var STATUS_ORDER = { waiting: 0, busy: 1, idle: 2 };
+  var OTHER_RANK = 3;
+  var CLAUDE_PREFIX = 'Claude Code: ';
   var MODES = ['names', 'contents'];
 
   var prefs = readPrefs();
@@ -37,6 +41,7 @@
     query: '',
     dirs: {},
     expanded: {},
+    open: openFromPrefs(prefs.open),
     searchSeq: 0,
     searchAbort: null,
     searchTimer: null,
@@ -81,9 +86,17 @@
     }
   }
 
+  // The cards left open, by session id; one closed during a search is not kept.
+  function openFromPrefs(ids) {
+    var open = {};
+    (Array.isArray(ids) ? ids : []).forEach(function (id) { if (typeof id === 'string') open[id] = true; });
+    return open;
+  }
+
   function savePrefs() {
+    var openIds = Object.keys(state.open).filter(function (id) { return state.open[id]; });
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, caseSensitive: state.opts.caseSensitive, wholeWord: state.opts.wholeWord, regex: state.opts.regex }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ mode: state.mode, caseSensitive: state.opts.caseSensitive, wholeWord: state.opts.wholeWord, regex: state.opts.regex, open: openIds }));
     } catch (e) {
       // Storage blocked: the choice lasts for this page view.
     }
@@ -296,13 +309,51 @@
     if (!b) return;
     var held = 0;
     b.sessions.forEach(function (s) { held += s.held.length; });
-    $('summary').textContent = b.sessions.length + ' session · ' + held + ' worktree';
+    $('summary').textContent = b.sessions.length + ' chat · ' + held + ' worktree';
+  }
+
+  // What Orca's sidebar calls the session: the workspace's name; Claude Code's own name outside Orca.
+  function displayName(session) {
+    return session.orca && session.orca.name ? session.orca.name : session.name;
+  }
+
+  function chatTitle(session) {
+    var chat = session.orca;
+    return chat && chat.title && chat.title !== chat.name ? chat.title : '';
+  }
+
+  function sessionWords(session) {
+    var chat = session.orca || {};
+    return [session.name, chat.name, chat.title, chat.project].join(' ').toLowerCase();
   }
 
   function matchesFilter(session, held, needle) {
     if (!needle) return true;
-    var hay = [session.name, session.cwd, held.repo, held.label, held.branch, held.path].join(' ').toLowerCase();
+    var hay = [sessionWords(session), session.cwd, held.repo, held.label, held.branch, held.path].join(' ').toLowerCase();
     return needle.split(/\s+/).every(function (w) { return hay.indexOf(w) >= 0; });
+  }
+
+  // Sessions that wait on the person first, then the working ones, then the rest, each group in the
+  // board's order (latest status change first).
+  function sortedSessions(sessions) {
+    var rank = function (s) { return STATUS_ORDER.hasOwnProperty(s.status) ? STATUS_ORDER[s.status] : OTHER_RANK; };
+    return sessions
+      .map(function (s, i) { return { s: s, i: i }; })
+      .sort(function (a, b) { return rank(a.s) - rank(b.s) || a.i - b.i; })
+      .map(function (one) { return one.s; });
+  }
+
+  // A card is closed until it is pressed; while the filter has text every card that matches is open,
+  // unless it was closed during that search.
+  function isOpen(sessionId, isFiltering) {
+    var chosen = state.open[sessionId];
+    return chosen === undefined ? isFiltering : chosen;
+  }
+
+  function toggleSession(sessionId) {
+    state.open[sessionId] = !isOpen(sessionId, Boolean(state.filter.trim()));
+    savePrefs();
+    renderList();
   }
 
   function renderList() {
@@ -311,34 +362,83 @@
     if (!b) return;
     var needle = state.filter.trim().toLowerCase();
     var shown = 0;
-    b.sessions.forEach(function (session) {
-      var nameHit = needle && session.name.toLowerCase().indexOf(needle) >= 0;
+    sortedSessions(b.sessions).forEach(function (session) {
+      var nameHit = needle && sessionWords(session).indexOf(needle) >= 0;
       var rows = session.held.filter(function (held) { return nameHit || matchesFilter(session, held, needle); });
       if (!rows.length) return;
       shown++;
-      box.appendChild(sessionCard(session, rows));
+      box.appendChild(sessionCard(session, rows, isOpen(session.sessionId, Boolean(needle))));
     });
     if (!shown) {
       box.appendChild(h('div', { class: 'empty muted' }, b.sessions.length
-        ? 'Không session nào khớp "' + state.filter + '".'
+        ? 'Không chat nào khớp "' + state.filter + '".'
         : 'Không có session Claude Code nào đang giữ một git worktree.'));
     }
   }
 
-  function sessionCard(session, rows) {
+  // Closed: the chat as Orca names it, its state, how many worktrees it holds, their uncommitted files and
+  // how many another session holds too. Open: the worktrees themselves and the button to show the chat.
+  function sessionCard(session, rows, open) {
     var st = statusClass(session.status);
-    var card = h('section', { class: 'session' },
-      h('div', { class: 'session-head', title: session.cwd },
-        h('div', { class: 'session-name' }, h('span', { class: 'dot ' + st }), h('span', { class: 'name' }, session.name)),
-        h('div', { class: 'session-meta small muted', title: 'Đổi trạng thái lần cuối: ' + formatAgo(session.updatedAt) }, h('span', { class: 'st-' + st }, statusWord(session.status)), ' · bắt đầu ' + formatStarted(session.startedAt) + ' · pid ' + session.pid),
-        session.waitingFor ? h('div', { class: 'waiting-for small' }, 'chờ: ' + session.waitingFor) : null));
+    var chat = session.orca;
+    var title = chatTitle(session);
+    var changes = 0;
+    var shared = 0;
+    rows.forEach(function (held) {
+      if (typeof held.changes === 'number') changes += held.changes;
+      if (held.others && held.others.length) shared++;
+    });
+    var head = h('button', {
+      class: 'session-head',
+      type: 'button',
+      'aria-expanded': open ? 'true' : 'false',
+      title: (open ? 'Gập lại' : 'Xem các repo chat này đang giữ') + ' · ' + session.cwd,
+      onclick: function () { toggleSession(session.sessionId); },
+    },
+    h('span', { class: 'twisty' }, open ? '▾' : '▸'),
+    h('span', { class: 'dot ' + st }),
+    h('span', { class: 'session-text' },
+      h('span', { class: 'session-name' },
+        h('span', { class: 'name' }, displayName(session)),
+        chat ? null : h('span', { class: 'chip', title: 'Không chạy trong terminal nào của Orca: tên là tên Claude Code tự đặt theo thư mục' }, 'ngoài Orca')),
+      title ? h('span', { class: 'session-chat' }, title) : null,
+      chat && !title ? h('span', { class: 'session-chat small muted', title: 'Chat chưa có tên riêng trong Orca: tên Claude Code của session' }, CLAUDE_PREFIX + session.name) : null,
+      h('span', { class: 'session-meta small' },
+        h('span', { class: 'st-' + st }, statusWord(session.status)),
+        h('span', { class: 'muted' }, ' · ' + rows.length + ' repo'),
+        changes ? h('span', { class: 'changes-text', title: changes + ' file chưa commit trong các repo này' }, ' · ✎' + changes) : null,
+        shared ? h('span', { class: 'shared', title: 'Số repo mà session khác cũng đang giữ' }, ' · ◎ chung ' + shared) : null),
+      session.waitingFor ? h('span', { class: 'waiting-for small' }, 'chờ: ' + session.waitingFor) : null));
+    var card = h('section', { class: 'session' + (open ? ' open' : ''), 'data-session': session.sessionId }, head);
+    if (!open) return card;
+
+    var since = 'bắt đầu ' + formatStarted(session.startedAt) + ' · pid ' + session.pid;
+    card.appendChild(h('div', { class: 'session-info small muted', title: 'Đổi trạng thái lần cuối: ' + formatAgo(session.updatedAt) },
+      chat && title ? CLAUDE_PREFIX + session.name + ' · ' + since : since));
+    if (chat && chat.terminalId) {
+      card.appendChild(h('div', { class: 'session-actions' },
+        h('button', { class: 'btn', type: 'button', title: 'Chuyển Orca sang workspace ' + chat.name + ' và focus terminal của chat này', onclick: function () { focusChat(session); } }, 'Mở chat trong Orca')));
+    }
     rows.forEach(function (held) { card.appendChild(worktreeRow(held)); });
     return card;
   }
 
+  function focusChat(session) {
+    return call('orca.focus', { sessionId: session.sessionId }, { timeoutMs: ORCA_TIMEOUT_MS })
+      .then(function (res) { showMessage(res && res.message ? res.message : 'Đã mở chat trong Orca.', !(res && res.ok)); })
+      .catch(function (e) { showMessage('Orca không mở được chat: ' + errorText(e), true); });
+  }
+
+  // Another session holding the same worktree, by the name its own card shows.
+  function otherName(other) {
+    var card = null;
+    (state.board ? state.board.sessions : []).forEach(function (s) { if (s.sessionId === other.sessionId) card = s; });
+    return card ? displayName(card) : other.name;
+  }
+
   function worktreeRow(held) {
     var others = held.others && held.others.length
-      ? h('div', { class: 'others small muted' }, 'cũng giữ: ' + held.others.map(function (o) { return o.name; }).join(', '))
+      ? h('div', { class: 'others small' }, '◎ cũng giữ: ' + held.others.map(otherName).join(', '))
       : null;
     return h('button', {
       class: 'wt ' + held.how,
@@ -366,11 +466,15 @@
     if (!b) return;
     if (b.outsideGit && b.outsideGit.length) {
       var list = h('ul', null);
-      b.outsideGit.forEach(function (s) { list.appendChild(h('li', { title: s.cwd }, s.name + ' — ' + s.cwd)); });
+      b.outsideGit.forEach(function (s) {
+        var title = chatTitle(s);
+        list.appendChild(h('li', { title: s.cwd }, displayName(s) + (title ? ' · ' + title : '') + ' — ' + s.cwd));
+      });
       box.appendChild(h('details', null, h('summary', null, b.outsideGit.length + ' session không giữ git worktree nào'), list));
     }
     box.appendChild(h('div', null, 'Đọc lúc ' + formatTime(b.readAt) + ' · tìm nội dung bằng ' + (b.ripgrep ? 'ripgrep' : 'quét file (không thấy ripgrep)')));
     if (b.orcaError) box.appendChild(h('div', null, 'Không hỏi được Orca danh sách workspace (' + b.orcaError + '): nút mở trong Orca tắt.'));
+    if (b.agentsError) box.appendChild(h('div', { class: 'agents-error' }, 'Chưa đọc được tên chat từ Orca (' + b.agentsError + '): duyệt lại plugin để cho quyền agent:read; tạm gọi session theo workspace ở thư mục của nó hoặc tên Claude Code.'));
   }
 
   // ------------------------------------------------------------ browse view

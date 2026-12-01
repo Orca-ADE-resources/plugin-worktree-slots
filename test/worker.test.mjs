@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 
+import { createAgents } from '../src/agents.mjs';
 import { createBoard } from '../src/board.mjs';
 import { createFiles } from '../src/files.mjs';
 import { normalizePath } from '../src/paths.mjs';
@@ -21,8 +22,9 @@ after(async () => {
   removeDir(fx.base);
 });
 
-// Orca's worker `orca` object, with a host that answers workspace.list from `rows` and records the rest.
-function fakeOrca({ rows = [], refuse = {} } = {}) {
+// Orca's worker `orca` object, with a host that answers workspace.list from `rows`, agents.list from
+// `agents` (each naming its workspaceId), terminal.focus with `focused`, and records every call.
+function fakeOrca({ rows = [], agents = [], refuse = {}, focused = true } = {}) {
   const handlers = new Map();
   const calls = [];
   const logs = [];
@@ -34,6 +36,13 @@ function fakeOrca({ rows = [], refuse = {} } = {}) {
         if (code) {
           throw Object.assign(new Error(`refused: ${code}`), { code });
         }
+      }
+
+      if (method === 'agents.list') {
+        return { agents: agents.filter((a) => a.workspaceId === params.workspaceId).map(({ workspaceId, ...agent }) => agent) };
+      }
+      if (method === 'terminal.focus') {
+        return { focused };
       }
 
       return method === 'workspace.list' ? { workspaces: rows, truncated: false } : { ok: true };
@@ -52,13 +61,74 @@ function start(options) {
   const fake = fakeOrca(options);
   const board = createBoard({ dirs: [fx.config], listProcesses: async () => fx.processes });
   boards.push(board);
-  setup(fake.orca, { board, files: createFiles({ ripgrep: null }), workspaces: createWorkspaces(fake.orca.host) });
+  setup(fake.orca, { board, files: createFiles({ ripgrep: null }), workspaces: createWorkspaces(fake.orca.host), agents: createAgents(fake.orca.host) });
   return fake;
 }
 
 test('registers exactly the handlers the panel calls', () => {
   const fake = start();
-  assert.deepEqual([...fake.handlers.keys()].sort(), ['board', 'grep', 'names', 'orca.back', 'orca.open', 'read', 'tree']);
+  assert.deepEqual([...fake.handlers.keys()].sort(), ['board', 'grep', 'names', 'orca.back', 'orca.focus', 'orca.open', 'read', 'tree']);
+});
+
+// Orca's sidebar for the fixture: workspace "Leaderboard" at drone-server runs server-work's chat, the
+// ldb worktree's workspace runs ldb-review's; the subagent in a temporary worktree is no Orca chat.
+function orcaSidebar() {
+  return {
+    rows: [
+      { id: 'ws-server', kind: 'worktree', name: 'Leaderboard', project: 'drone-server', path: fx.server, branch: 'main', hostId: 'local' },
+      { id: 'ws-ldb', kind: 'worktree', name: 'feature/leaderboard', project: 'drone-server', path: fx.ldb.replace(/\\/g, '/'), branch: 'feature/leaderboard', hostId: 'local' },
+      { id: 'ws-remote', kind: 'worktree', name: 'remote', path: fx.server, branch: 'main', hostId: 'ssh:box' },
+    ],
+    agents: [
+      { workspaceId: 'ws-server', terminalId: 'term-server', title: 'Leaderboard tiếp nối handoff', agent: 'claude', state: 'working', stateStartedAt: 1, sessionId: 'sess-server' },
+      { workspaceId: 'ws-ldb', terminalId: 'term-ldb', title: 'Review LDB', agent: 'claude', state: 'blocked', stateStartedAt: 1, sessionId: 'sess-ldb' },
+    ],
+  };
+}
+
+test('board: each session is named as Orca names its chat, by Claude\'s session id', async () => {
+  const fake = start(orcaSidebar());
+  const shown = await fake.request('board', {});
+  const byName = Object.fromEntries(shown.sessions.map((s) => [s.name, s.orca]));
+  assert.deepEqual(byName['server-work'], { workspaceId: 'ws-server', name: 'Leaderboard', project: 'drone-server', title: 'Leaderboard tiếp nối handoff', terminalId: 'term-server', state: 'working' });
+  assert.equal(byName['ldb-review'].name, 'feature/leaderboard');
+  assert.equal(byName.subagent, null);
+  assert.equal(shown.outsideGit[0].orca, null);
+  assert.equal(shown.agentsError, null);
+  // Asked only the local workspaces a live session works in.
+  assert.deepEqual(fake.calls.filter((c) => c.method === 'agents.list').map((c) => c.params.workspaceId).sort(), ['ws-ldb', 'ws-server']);
+});
+
+test('board: Orca refusing agents.list names a session by the one workspace at its folder, and says why', async () => {
+  const sidebar = orcaSidebar();
+  const fake = start({ ...sidebar, refuse: { 'agents.list': ['capability_denied'] } });
+  const shown = await fake.request('board', {});
+  const byName = Object.fromEntries(shown.sessions.map((s) => [s.name, s.orca]));
+  assert.deepEqual(byName['server-work'], { workspaceId: 'ws-server', name: 'Leaderboard', project: 'drone-server', title: null, terminalId: null, state: null });
+  assert.equal(byName.subagent, null);
+  assert.match(shown.agentsError, /capability_denied/);
+  assert.equal(fake.calls.filter((c) => c.method === 'agents.list').length, 1);
+});
+
+test('orca.focus shows the terminal of the session\'s chat, and nothing for a session Orca does not run', async () => {
+  const fake = start(orcaSidebar());
+  await fake.request('board', {});
+  const res = await fake.request('orca.focus', { sessionId: 'sess-server' });
+  assert.equal(res.ok, true);
+  assert.deepEqual(fake.calls.at(-1), { method: 'terminal.focus', params: { terminalId: 'term-server' } });
+
+  const before = fake.calls.length;
+  const refused = await fake.request('orca.focus', { sessionId: 'sess-sub' });
+  assert.equal(refused.ok, false);
+  assert.equal(fake.calls.length, before);
+});
+
+test('orca.focus says so when Orca did not move to the chat', async () => {
+  const fake = start({ ...orcaSidebar(), focused: false });
+  await fake.request('board', {});
+  const res = await fake.request('orca.focus', { sessionId: 'sess-ldb' });
+  assert.equal(res.ok, false);
+  assert.match(res.message, /bấm lại/);
 });
 
 test('board: each held worktree says whether it is an Orca workspace', async () => {

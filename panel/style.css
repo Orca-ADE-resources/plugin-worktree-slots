@@ -180,11 +180,35 @@ main { padding: 8px 10px 16px; }
   background: var(--surface);
   overflow: hidden;
 }
-.session-head { padding: 6px 8px 5px; border-bottom: 1px solid var(--border); }
+/* The card's head is the chat as Orca names it; pressing it opens the worktrees under it. */
+.session-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 7px 8px 6px;
+  text-align: left;
+  cursor: pointer;
+}
+.session-head:hover, .session-head:focus-visible { background: var(--hover); outline: none; }
+.session.open .session-head { border-bottom: 1px solid var(--border); }
+.session-head .twisty { width: 10px; flex-shrink: 0; color: var(--muted); font-size: 10px; line-height: 18px; text-align: center; }
+.session-head .dot { margin-top: 5px; }
+.session-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .session-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 600; }
 .session-name .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.session-meta { margin-top: 1px; padding-left: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.waiting-for { padding-left: 14px; color: var(--waiting); }
+.session-name .chip { font-weight: 400; }
+.session-chat { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: 0.85; }
+.session-meta { margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-meta .changes-text { color: var(--changes); }
+.session-meta .shared { color: var(--danger); font-weight: 600; }
+.waiting-for { color: var(--waiting); }
+.session-info { padding: 5px 8px 0 38px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.session-actions { padding: 5px 8px 7px 38px; }
+.session-info + .wt { margin-top: 5px; }
+.agents-error { color: var(--waiting); }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--other); }
 .dot.busy { background: var(--busy); }
@@ -201,10 +225,9 @@ main { padding: 8px 10px 16px; }
   border: 0;
   border-top: 1px solid var(--border);
   background: var(--bg);
-  padding: 6px 8px;
+  padding: 6px 8px 6px 24px;
   cursor: pointer;
 }
-.session-head + .wt { border-top: 0; }
 .wt:hover, .wt:focus-visible { background: var(--hover); outline: none; }
 .wt-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wt-label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -230,7 +253,7 @@ main { padding: 8px 10px 16px; }
 /* Long paths lose their start, not their end: the end is what tells worktrees apart. */
 .path { direction: rtl; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .path > span { direction: ltr; unicode-bidi: plaintext; }
-.others { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.others { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--danger); }
 
 .footer { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
 .footer details summary { cursor: pointer; }

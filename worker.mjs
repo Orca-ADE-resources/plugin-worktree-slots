@@ -1,8 +1,10 @@
 // Worker of the Orca plugin "Worktree slots" (manifest: orca-plugin.json). Orca forks it on the first
 // request of the panel (panel/index.html) and stops it after a few idle minutes. Panels have no file
-// system, so every read goes through the handlers below: the board (src/board.mjs) and the file browser
-// (src/files.mjs). It never writes a file: the only actions are Orca's own (show a workspace, open a
-// file of a workspace in Orca's editor, toggle Orca's Explorer or Search).
+// system, so every read goes through the handlers below: the board (src/board.mjs) with each session's
+// Orca workspace and chat (src/agents.mjs), and the file browser (src/files.mjs). It never writes a file:
+// the only actions are Orca's own (show a workspace or a chat's terminal, open a file of a workspace in
+// Orca's editor, toggle Orca's Explorer or Search).
+import { createAgents, describeOrca } from './src/agents.mjs';
 import { createBoard } from './src/board.mjs';
 import { createFiles } from './src/files.mjs';
 import { resolveInside } from './src/paths.mjs';
@@ -11,6 +13,7 @@ import { createWorkspaces, matchWorkspace } from './src/workspaces.mjs';
 const VIEW_ACTIONS = { explorer: 'sidebar.explorer.toggle', search: 'sidebar.search.toggle' };
 const BACK_ACTION = 'worktree.history.back';
 const NOT_A_WORKSPACE = 'Worktree này chưa là workspace trong Orca, nên Orca không mở được nó (dùng trình duyệt file trong panel này).';
+const NOT_IN_ORCA = 'Session này không chạy trong terminal nào của Orca (hoặc Orca chưa cho plugin đọc danh sách agent).';
 // What `editor.open` takes as a path is not spelled out: absolute first, relative to the workspace if
 // Orca refuses that.
 const RETRY_CODES = new Set(['invalid_params', 'action_failed']);
@@ -19,11 +22,14 @@ export default function activate(orca) {
   setup(orca);
 }
 
-// `options` replace the real board, files and workspace list in tests and the browser harness.
+// `options` replace the real board, files, workspace and agent lists in tests and the browser harness.
 export function setup(orca, options = {}) {
   const board = options.board ?? createBoard();
   const files = options.files ?? createFiles();
   const workspaces = options.workspaces ?? createWorkspaces(orca.host);
+  const agents = options.agents ?? createAgents(orca.host);
+  // sessionId → the Orca terminal its chat runs in, from the last board read: `orca.focus` goes only there.
+  let terminals = new Map();
 
   // The worktree root the panel names, as the board knows it; reads the board first after a restart.
   async function rootFor(input) {
@@ -39,13 +45,18 @@ export function setup(orca, options = {}) {
   orca.panels.handle('board', async (input) => {
     const shown = await board.read({ refresh: Boolean(input?.refresh) });
     const rows = await workspaces.list();
-    for (const session of shown.sessions) {
-      for (const held of session.held) {
+    const live = [...shown.sessions, ...shown.outsideGit];
+    const found = await agents.list(rows, live);
+    const named = describeOrca(live, rows, found, { hasAgents: !agents.lastError() || found.length > 0 });
+    for (const session of live) {
+      session.orca = named.get(session.sessionId) ?? null;
+      for (const held of session.held ?? []) {
         held.orca = matchWorkspace(rows, held.path);
       }
     }
 
-    return { ...shown, ripgrep: Boolean(files.ripgrep), orcaError: workspaces.lastError() };
+    terminals = new Map([...named].filter(([, chat]) => chat.terminalId).map(([sessionId, chat]) => [sessionId, chat.terminalId]));
+    return { ...shown, ripgrep: Boolean(files.ripgrep), orcaError: workspaces.lastError(), agentsError: agents.lastError() };
   });
 
   orca.panels.handle('tree', async (input) => files.listDir(await rootFor(input), String(input?.dir ?? '')));
@@ -88,6 +99,22 @@ export function setup(orca, options = {}) {
     }
 
     return { ok: true, message: `Đã chuyển Orca sang workspace ${workspace.name || workspace.path}.`, workspace };
+  });
+
+  // Shows the chat of a session in Orca: its workspace, its terminal focused, as clicking it in Orca does.
+  orca.panels.handle('orca.focus', async (input) => {
+    const terminalId = terminals.get(String(input?.sessionId ?? ''));
+    if (!terminalId) {
+      return { ok: false, message: NOT_IN_ORCA };
+    }
+    if (typeof orca.host.has === 'function' && !orca.host.has('terminal.focus')) {
+      return { ok: false, message: 'Orca này chưa có lệnh focus terminal cho plugin (cần Orca 1.4.259 trở lên).' };
+    }
+
+    const answer = await orca.host.call('terminal.focus', { terminalId });
+    return answer?.focused === false
+      ? { ok: false, message: 'Orca chưa chuyển sang chat đó (một lệnh mở khác vừa chen vào), bấm lại.' }
+      : { ok: true, message: 'Đã mở chat trong Orca.' };
   });
 
   orca.panels.handle('orca.back', async () => {

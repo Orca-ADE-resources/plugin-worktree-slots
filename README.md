@@ -1,25 +1,34 @@
 # Worktree slots (plugin cho Orca)
 
-Panel ở sidebar phải của Orca, cho thấy **mỗi session Claude Code đang giữ repo / worktree nào** (cùng dữ
-liệu với `/slots` của mod `worktree-slots` trong `~/.claude/mods`), rồi bấm vào một repo để **duyệt file,
-tìm tên file, tìm nội dung** ngay trong repo đó, kể cả khi Orca đang ghim một repo khác.
+Panel ở sidebar phải của Orca, cho thấy **mỗi chat Claude Code đang giữ repo / worktree nào** (cùng dữ
+liệu với `/slots` của mod `worktree-slots` trong `~/.claude/mods`). Chat được gọi **đúng tên như sidebar
+trái của Orca**: tên workspace (`Leaderboard`) và tên chat (`Leaderboard tiếp nối handoff 2026-11-27`).
+Bấm một chat để mở ra xem các repo nó giữ, rồi bấm một repo để **duyệt file, tìm tên file, tìm nội dung**
+ngay trong repo đó, kể cả khi Orca đang ghim một repo khác.
 
-Ví dụ: Orca đang mở repo client, session Claude lại sửa `RetryOutcome` bên repo server. Mở panel
-**Worktree slots** → thấy session đó giữ `code-server-drone-strike/leaderboard` → bấm vào → tab **Nội dung**
-gõ `RetryOutcome` → bấm dòng kết quả để xem file.
+Ví dụ: mở panel **Worktree slots** → thẻ **Leaderboard** ghi `rảnh · 5 repo · ✎44 · ◎ chung 2` → bấm vào →
+thấy nó chạy ở `code-server-drone-strike/main`, đã sửa `khoa-setup/main`, `code-server-drone-strike/leaderboard`…
+→ bấm `code-server-drone-strike/leaderboard` → tab **Nội dung** gõ `RetryOutcome` → bấm dòng kết quả để
+xem file. Hoặc **Mở chat trong Orca** để nhảy sang đúng terminal của chat đó.
 
 ## Panel có gì
 
-**Danh sách** (tự đọc lại mỗi 5 giây khi panel đang hiện):
+**Danh sách** (tự đọc lại mỗi 5 giây khi panel đang hiện), mỗi chat một thẻ, **gập sẵn**:
 
-- Mỗi session đang chạy: tên, trạng thái (`đang làm` / `rảnh` / `chờ bạn` + đang chờ gì), giờ bắt đầu, pid.
-  Session hoạt động gần nhất lên đầu.
-- Dưới mỗi session là các worktree nó giữ: `repo/nhãn` (nhãn như `/slots`: `main`, `leaderboard`…),
-  nhánh, đường dẫn, `chạy ở đây` (session chạy trong đó) hay `đã sửa` (session sửa file trong đó từ chỗ
-  khác), số file chưa commit (`✎14`, `sạch`, `…` khi đang đếm), `tạm` cho worktree trong
-  `.claude/worktrees`, chip **Orca** khi worktree đó cũng là workspace của Orca, và `cũng giữ: …` khi
-  session khác cũng giữ nó.
-- Ô lọc theo tên session, repo, nhánh, đường dẫn. Cuối trang: số session không giữ git worktree nào.
+- Dòng 1: tên workspace trong Orca (`Leaderboard`, `master`…). Session không chạy trong Orca (terminal
+  thường) giữ tên Claude Code tự đặt theo thư mục, kèm chip `ngoài Orca`.
+- Dòng 2: tên chat trong Orca; chat chưa có tên riêng thì `Claude Code: <tên session>`.
+- Dòng 3: trạng thái (`đang làm` / `rảnh` / `chờ bạn`), số repo nó giữ, tổng file chưa commit (`✎44`), và
+  `◎ chung N` (đỏ) khi N repo trong đó session khác cũng đang giữ. Chat đang chờ bạn thì thêm `chờ: …`.
+- Chat chờ bạn lên đầu, rồi chat đang làm, rồi chat rảnh (trong mỗi nhóm: đổi trạng thái gần nhất trước).
+- **Bấm thẻ** để mở / gập (panel nhớ thẻ nào đang mở). Mở ra có: tên Claude Code của session, giờ bắt đầu,
+  pid; nút **Mở chat trong Orca** (Orca chuyển sang workspace đó và focus terminal của chat); rồi các
+  worktree nó giữ: `repo/nhãn` (nhãn như `/slots`: `main`, `leaderboard`…), nhánh, đường dẫn,
+  `chạy ở đây` (session chạy trong đó) hay `đã sửa` (session sửa file trong đó từ chỗ khác), số file chưa
+  commit (`✎14`, `sạch`, `…` khi đang đếm), `tạm` cho worktree trong `.claude/worktrees`, chip **Orca** khi
+  worktree đó cũng là workspace của Orca, và `◎ cũng giữ: <tên chat khác>` (đỏ).
+- Ô lọc theo tên workspace, tên chat, tên session, repo, nhánh, đường dẫn; đang lọc thì thẻ khớp tự mở.
+  Cuối trang: các session không giữ git worktree nào.
 - Nút ⟳ đọc lại ngay (kể cả đếm lại thay đổi). Sáng / Tối / Theo Orca (lưu trong panel).
 
 **Bấm một worktree**:
@@ -62,8 +71,9 @@ Plugin không ghi gì vào repo hay vào dữ liệu của mod. Nó chỉ:
   `git --no-optional-locks status --porcelain` (không giữ index lock của session đang làm ở đó),
   `git ls-files`, và ripgrep của Orca;
 - đọc thư mục và file trong worktree khi bấm (tối đa 512 KB một file; file nhị phân không hiện);
-- gọi Orca: `workspace.list` (quyền `workspace:read`), `workspace.open`, `editor.open`, `commands.run`
-  (quyền `workspace:write`) khi bấm nút Orca.
+- gọi Orca: `workspace.list` (quyền `workspace:read`), `agents.list` (quyền `agent:read`, xem dưới) để biết
+  tên workspace + tên chat; `workspace.open`, `editor.open`, `commands.run`, `terminal.focus` (quyền
+  `workspace:write`) khi bấm nút Orca.
 
 Worker chỉ nhận đường dẫn nằm trong một worktree mà một session đang chạy giữ (`..`, đường dẫn tuyệt
 đối, thư mục khác đều bị từ chối).
@@ -81,7 +91,9 @@ orca plugin dev reload G:\code-plugin-orca-worktree-slots --approve <fingerprint
 ```
 
 Chạy lệnh đó (fingerprint do Orca in ra, đổi khi đổi quyền / file). Quyền xin: chạy worker Node với
-quyền user của máy, `workspace:read`, `workspace:write`. Sau đó mở panel bằng icon nhánh ở sidebar phải
+quyền user của máy, `workspace:read`, `workspace:write`, `agent:read` (từ bản 0.2.0, để gọi chat theo tên
+của Orca: chưa duyệt thì panel vẫn chạy, gọi session theo workspace ở thư mục của nó hoặc tên Claude Code,
+và cuối trang báo thiếu quyền). Sau đó mở panel bằng icon nhánh ở sidebar phải
 của Orca, hoặc:
 
 ```powershell
@@ -114,13 +126,32 @@ Một session giữ: worktree chứa `cwd` của nó (`chạy ở đây`, worktr
 `.claude/worktrees/x` giữ worktree tạm đó), cộng worktree chứa mỗi claim (`đã sửa`). Session không giữ
 worktree nào (chạy ngoài git, chưa sửa gì trong git) nằm ở dòng cuối.
 
+Một chat bị resume trong khi tiến trình cũ còn chạy để lại hai file cùng `sessionId`: board chỉ giữ tiến
+trình bắt đầu sau cùng (một session id là một chat).
+
 Mod đổi định dạng file claim / registry thì sửa `src/sessions.mjs` cho khớp.
+
+## Gọi tên chat như Orca
+
+`agents.list { workspaceId }` của Orca trả mỗi agent trong workspace: terminal, tên chat, trạng thái và
+`sessionId`. Với Claude Code, `sessionId` đó chính là session id của Claude (Orca lấy từ agent hook của nó,
+`providerSession.id` trong code Orca), trùng `sessionId` trong `sessions/<pid>.json`. Nên:
+
+1. `workspace.list` → các workspace local có `cwd` của một session nằm trong thư mục của nó (chỉ hỏi những
+   cái đó, cache 10 s).
+2. `agents.list` từng workspace đó → khớp agent với session theo `sessionId`: thẻ lấy tên workspace, tên
+   chat, terminal (cho nút **Mở chat trong Orca**). Hai workspace cùng thư mục (vd. `Leaderboard` và
+   `feature/DS-1861…` đều ở `G:\code-server-drone-strike`) vẫn tách đúng nhờ `sessionId`.
+3. Agent Orca chưa biết `sessionId` (chat vừa mở): ghép với session duy nhất chưa có chủ trong đúng thư mục
+   của workspace; nhiều hơn một thì không đoán.
+4. Orca từ chối `agents.list` (chưa duyệt `agent:read`, Orca cũ): session lấy tên workspace ở đúng thư mục
+   của nó khi chỉ có một, không có tên chat, không có nút mở chat.
 
 ## Dev
 
 ```powershell
-node --test "test/*.test.mjs"      # 36 test: parser, board trên repo git thật trong thư mục tạm, file browser (scan + ripgrep), worker với Orca giả
-node test/ui-test.mjs              # panel trong Edge headless với worker thật + repo giả: 22 bước, ảnh ở %TEMP%\orca-worktree-slots-ui\fixture\
+node --test "test/*.test.mjs"      # 46 test: parser, board trên repo git thật trong thư mục tạm, tên chat Orca, file browser (scan + ripgrep), worker với Orca giả
+node test/ui-test.mjs              # panel trong Edge headless với worker thật + repo giả: 30 bước, ảnh ở %TEMP%\orca-worktree-slots-ui\fixture\
 node test/ui-test.mjs --real --repo leaderboard --grep RetryOutcome   # với session thật của máy này, chỉ đọc; ảnh ở %TEMP%\orca-worktree-slots-ui\real\
 orca plugin validate . --json
 ```
@@ -131,7 +162,8 @@ dev, kể cả file git bỏ qua, mà ảnh `--real` có đường dẫn và cod
 Muốn xem panel trong trình duyệt (không cần Orca): chạy `test/harness.mjs` qua PM2 như mọi dev server
 (`G:\pm2-local-services`, khối `tmp-worktree-slots-harness` chạy
 `node test/harness.mjs --fixture --port <port>`), xoá khối khi xong. Nút Orca trong harness chỉ được ghi
-lại, không gửi cho Orca.
+lại, không gửi cho Orca. Với `--real`, `agents.list` giả lấy từ `orca agent list --json`, `sessionId` của
+Claude tra qua `%APPDATA%\orca\agent-hooks\claude-agent-views.json` (pane → session, Orca tự ghi).
 
 Đọc code theo thứ tự (mỗi file chỉ dùng các file phía trên nó):
 
@@ -144,16 +176,18 @@ lại, không gửi cho Orca.
 | 5 | `src/board.mjs` | worker | Session nào giữ worktree nào, nhánh, thay đổi (đếm nền), root hợp lệ |
 | 6 | `src/files.mjs` | worker | Một tầng thư mục, danh sách file (`git ls-files`), tìm tên, tìm nội dung (ripgrep / quét), đọc file |
 | 7 | `src/workspaces.mjs` | worker | Worktree nào là workspace Orca (`workspace.list`) |
-| 8 | `worker.mjs` | worker (Node do Orca fork) | Handler cho panel, nút Orca |
-| 9 | `panel/index.html`, `theme.js`, `style.css`, `app.js` | panel (iframe của Orca) | 3 màn: danh sách, duyệt worktree, xem file |
-| 10 | `test/helpers.mjs`, `fixture.mjs` | Node | Repo git thật + thư mục cấu hình giả trong thư mục tạm |
-| 11 | `test/*.test.mjs` | Node | Unit test |
-| 12 | `test/harness.mjs`, `ui-test.mjs` | Node + Edge | Panel trong trình duyệt với worker thật, kiểm từng bước, chụp ảnh |
+| 8 | `src/agents.mjs` | worker | Session nào là chat nào của Orca (`agents.list`, khớp `sessionId`) |
+| 9 | `worker.mjs` | worker (Node do Orca fork) | Handler cho panel, nút Orca |
+| 10 | `panel/index.html`, `theme.js`, `style.css`, `app.js` | panel (iframe của Orca) | 3 màn: danh sách chat (thẻ gập / mở), duyệt worktree, xem file |
+| 11 | `test/helpers.mjs`, `fixture.mjs` | Node | Repo git thật + thư mục cấu hình giả trong thư mục tạm |
+| 12 | `test/*.test.mjs` | Node | Unit test |
+| 13 | `test/harness.mjs`, `ui-test.mjs` | Node + Edge | Panel trong trình duyệt với worker thật, kiểm từng bước, chụp ảnh |
 
 ## Giới hạn
 
-- Các nút Orca (`workspace.open`, `editor.open`, `commands.run`) đã test với host Orca giả; trên Orca
-  thật chỉ chạy được sau khi duyệt plugin. `sidebar.*.toggle` là bật / tắt: bấm khi panel này đang hiện
+- Các nút Orca (`workspace.open`, `editor.open`, `commands.run`, `terminal.focus`) và `agents.list` đã test
+  với host Orca giả (bản `--real` dùng dữ liệu thật của Orca qua CLI); trên Orca thật chỉ chạy được sau khi
+  duyệt plugin. `sidebar.*.toggle` là bật / tắt: bấm khi panel này đang hiện
   thì nó mở Explorer / Search, nhưng nếu Explorer / Search đang mở sẵn thì bấm sẽ đóng.
 - `editor.open` không nói rõ nhận đường dẫn tuyệt đối hay tương đối: plugin gửi tuyệt đối, Orca từ chối
   (`invalid_params` / `action_failed`) thì gửi lại tương đối.

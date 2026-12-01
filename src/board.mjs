@@ -75,7 +75,7 @@ export function createBoard({ dirs, run = defaultRun, listProcesses, now = Date.
         .filter(({ held }) => held.length > 0)
         .sort((a, b) => b.session.updatedAt - a.session.updatedAt)
         .map(({ session, held }) => describeSession(session, held, view, state)),
-      outsideGit: view.filter(({ held }) => held.length === 0).map(({ session }) => ({ name: session.name, cwd: session.cwd, status: session.status })),
+      outsideGit: view.filter(({ held }) => held.length === 0).map(({ session }) => ({ sessionId: session.sessionId, name: session.name, cwd: session.cwd, status: session.status })),
     };
   }
 
@@ -166,7 +166,7 @@ function describeSession(session, held, view, state) {
       const key = normalizePath(worktree.path);
       const others = view
         .filter((other) => other.session !== session)
-        .flatMap((other) => other.held.filter((one) => one.worktree === worktree).map((one) => ({ name: other.session.name, how: one.how })));
+        .flatMap((other) => other.held.filter((one) => one.worktree === worktree).map((one) => ({ sessionId: other.session.sessionId, name: other.session.name, how: one.how })));
       return {
         path: worktree.path,
         repo: repo.name,
@@ -202,7 +202,17 @@ async function liveSessions(folders, state, io) {
     }
   }
 
-  return Promise.all([...byPid.values()].map(async (session) => {
+  // A resumed chat leaves the old process's file while that process lives on: one session id is one chat,
+  // the one started last.
+  const bySession = new Map();
+  for (const session of byPid.values()) {
+    const kept = bySession.get(session.sessionId);
+    if (!kept || session.startedAt > kept.startedAt) {
+      bySession.set(session.sessionId, session);
+    }
+  }
+
+  return Promise.all([...bySession.values()].map(async (session) => {
     const claims = await readClaims(session.configDir, session.sessionId);
     return {
       ...session,

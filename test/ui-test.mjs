@@ -118,15 +118,34 @@ process.exit(failures ? 1 : 0);
 async function runFixture({ evaluate, click, type, text, waitFor, shot, scheme, bg, send }) {
   const { fx, calls } = harness;
   const names = await evaluate('[...document.querySelectorAll(".session .name")].map((e) => e.textContent)');
-  check('list: the three live sessions holding worktrees, newest first', JSON.stringify(names) === JSON.stringify(['server-work', 'ldb-review', 'subagent']), JSON.stringify(names));
-  const rows = await evaluate('[...document.querySelectorAll(".session")].map((s) => [...s.querySelectorAll(".wt-label")].map((e) => e.textContent))');
-  check('list: each session lists its worktrees as repo/label', JSON.stringify(rows) === JSON.stringify([['drone-server/main', 'drone-server/ldb', 'drone-client/main'], ['drone-server/ldb'], ['drone-server/agent-1']]), JSON.stringify(rows));
-  check('list: what a waiting session waits on', (await text('.waiting-for')).includes('permission to run gradle'));
+  check('list: sessions named as Orca names their chat\'s workspace, waiting first, outside Orca by Claude\'s name',
+    JSON.stringify(names) === JSON.stringify(['feature/leaderboard', 'Leaderboard', 'subagent']), JSON.stringify(names));
+  const chats = await evaluate('[...document.querySelectorAll(".session")].map((s) => (s.querySelector(".session-chat") || {}).textContent || "")');
+  check('list: each Orca chat\'s title under its workspace', JSON.stringify(chats) === JSON.stringify(['Review LDB-269', 'Leaderboard tiếp nối handoff 2026-11-27', '']), JSON.stringify(chats));
+  check('list: every card starts closed, no worktree rows', (await evaluate('document.querySelectorAll(".session .wt").length')) === 0);
+  const metas = await evaluate('[...document.querySelectorAll(".session-meta")].map((e) => e.textContent)');
+  check('list: a closed card says its state, how many repos and how many another session holds too',
+    metas[0].startsWith('chờ bạn · 1 repo') && metas[0].includes('◎ chung 1') && metas[1].startsWith('đang làm · 3 repo') && metas[1].includes('◎ chung 1') && metas[2] === 'rảnh · 1 repo', JSON.stringify(metas));
+  check('list: "ngoài Orca" only on the session Orca does not run', (await evaluate('[...document.querySelectorAll(".session")].map((s) => s.querySelector(".session-name .chip") ? 1 : 0).join("")')) === '001');
+  check('list: what a waiting session waits on, on its closed card', (await text('.session .waiting-for')).includes('permission to run gradle'));
   check('list: the session outside git is counted apart', (await text('#footer')).includes('1 session không giữ git worktree nào'));
+  await shot('01-list-closed-light');
+
+  // Open "Leaderboard": the worktrees it holds and the button to show its chat in Orca.
+  await evaluate(`[...document.querySelectorAll('.session')][1].querySelector('.session-head').click()`);
+  const rows = await evaluate('[...document.querySelectorAll(".session")].map((s) => [...s.querySelectorAll(".wt-label")].map((e) => e.textContent))');
+  check('open: the pressed card lists its worktrees as repo/label, the others stay closed', JSON.stringify(rows) === JSON.stringify([[], ['drone-server/main', 'drone-server/ldb', 'drone-client/main'], []]), JSON.stringify(rows));
+  check('open: Claude Code\'s own name for the session', (await text('.session.open .session-info')).startsWith('Claude Code: server-work'));
+  calls.length = 0;
+  await evaluate(`[...document.querySelectorAll('.session.open .session-actions .btn')].find((b) => b.textContent === 'Mở chat trong Orca').click()`);
+  await waitFor('!document.getElementById("message").hidden', 'the chat message');
+  check('open: "Mở chat trong Orca" focuses the chat\'s terminal', JSON.stringify(calls) === JSON.stringify([{ method: 'terminal.focus', params: { terminalId: 'term-server' } }]), JSON.stringify(calls));
+  await evaluate(`[...document.querySelectorAll('.session')][0].querySelector('.session-head').click()`);
+  check('open: a session Orca does not run has no chat button', (await evaluate(`(() => { document.querySelectorAll('.session')[2].querySelector('.session-head').click(); return document.querySelectorAll('.session')[2].querySelectorAll('.session-actions').length; })()`)) === 0);
   await waitFor('!document.querySelector("#sessions .chip[title^=\\"Đang đếm\\"]")', 'the change counts (next 5 s poll)', 12_000);
   const ldbChips = await evaluate(`[...document.querySelectorAll('.wt')].filter((b) => b.querySelector('.wt-label').textContent === 'drone-server/ldb').map((b) => b.querySelector('.chips').textContent)`);
-  check('list: ldb worktree shows "đã sửa" / "chạy ở đây", Orca and 2 changes', ldbChips[0] === 'đã sửaOrca✎2' && ldbChips[1] === 'chạy ở đâyOrca✎2', JSON.stringify(ldbChips));
-  await shot('01-list-light');
+  check('open: ldb worktree shows "chạy ở đây" / "đã sửa", Orca and 2 changes', ldbChips[0] === 'chạy ở đâyOrca✎2' && ldbChips[1] === 'đã sửaOrca✎2', JSON.stringify(ldbChips));
+  await shot('01b-list-open-light');
 
   await click('[data-theme-set="dark"]');
   check('theme: "Tối" turns the page dark', (await bg()) === 'rgb(13, 17, 23)', await bg());
@@ -142,8 +161,12 @@ async function runFixture({ evaluate, click, type, text, waitFor, shot, scheme, 
   check('filter: "client" keeps only the drone-client worktree', JSON.stringify(filtered) === JSON.stringify(['drone-client/main']), JSON.stringify(filtered));
   await type('#filter', '');
 
-  // Browse the ldb worktree from the session that only edited files there.
-  await evaluate(`[...document.querySelectorAll('.session')][0].querySelectorAll('.wt')[1].click()`);
+  await click('.session.open .session-head');
+  check('open: pressing an open card closes it', (await evaluate('document.querySelectorAll(".session.open").length')) === 2);
+  await evaluate(`document.querySelectorAll('.session')[0].querySelector('.session-head').click()`);
+
+  // Browse the ldb worktree from the session that only edited files there ("Leaderboard", still open).
+  await evaluate(`[...document.querySelectorAll('.session')][1].querySelectorAll('.wt')[1].click()`);
   await waitFor('!document.getElementById("browse-view").hidden && document.querySelectorAll("#results .row").length > 0', 'the file tree');
   const top = await evaluate('[...document.querySelectorAll("#results .row .name")].map((e) => e.textContent)');
   check('browse: the tree lists folders first, no .git', top[0] === 'docs' && top.includes('src') && !top.includes('.git') && top.includes('README.md'), JSON.stringify(top));
@@ -217,8 +240,12 @@ async function runReal({ evaluate, click, type, text, waitFor, shot }) {
   const query = argOf('--grep', '');
   const count = await evaluate('document.querySelectorAll(".session").length');
   check('real: the live sessions show', count > 0, `${count} session(s)`);
-  await waitFor('!document.querySelector("#sessions .chip[title^=\\"Đang đếm\\"]")', 'the change counts', 30_000);
+  const cards = await evaluate('[...document.querySelectorAll(".session")].map((s) => [s.querySelector(".name").textContent, (s.querySelector(".session-chat") || {}).textContent || "", s.querySelector(".session-meta").textContent].join(" | "))');
+  cards.forEach((card) => console.log(`      ${card}`));
   await shot('01-list');
+  await evaluate('document.querySelectorAll(".session-head").forEach((b) => b.click())');
+  await waitFor('!document.querySelector("#sessions .chip[title^=\\"Đang đếm\\"]")', 'the change counts', 30_000);
+  await shot('01b-list-open');
   const picked = await evaluate(`(() => { const rows = [...document.querySelectorAll('.wt')]; const row = rows.find((b) => b.dataset.path.toLowerCase().includes(${JSON.stringify(repo.toLowerCase())})) || rows[0]; row.click(); return row.dataset.path; })()`);
   console.log(`      browsing ${picked}`);
   await waitFor('document.querySelectorAll("#results .row").length > 0', 'the file tree', 30_000);

@@ -2,8 +2,8 @@
   "manifestVersion": 2,
   "id": "worktree-slots",
   "name": "Worktree slots",
-  "version": "0.1.0",
-  "description": "Các session Claude Code đang giữ repo / worktree nào (như /slots của mod worktree-slots), bấm một repo để duyệt cây file, tìm tên và nội dung file trong đó, hoặc nhảy Orca sang Explorer / Search / editor của workspace đó.",
+  "version": "0.2.0",
+  "description": "Mỗi chat Claude Code (gọi theo tên workspace và tên chat như sidebar của Orca) đang giữ repo / worktree nào: bấm một chat để xem các repo nó giữ hoặc mở chat đó trong Orca, bấm một repo để duyệt cây file, tìm tên và nội dung file, hoặc nhảy Orca sang Explorer / Search / editor của workspace đó.",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -27,6 +27,9 @@
     },
     {
       "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
     }
   ]
 }

@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import { createBoard } from '../src/board.mjs';
 import { normalizePath } from '../src/paths.mjs';
 import { makeFixture } from './fixture.mjs';
-import { removeDir } from './helpers.mjs';
+import { removeDir, writeSession } from './helpers.mjs';
 
 let fx;
 const readers = [];
@@ -25,6 +25,22 @@ const boardFor = (fixture, listProcesses = async () => fixture.processes) => {
 const byName = (board, name) => board.sessions.find((session) => session.name === name);
 const same = (a, b) => normalizePath(a) === normalizePath(b);
 
+test('one session id is one session: the process started last, when an older one still runs', async () => {
+  const dup = makeFixture();
+  try {
+    const now = Date.now();
+    writeSession(dup.config, { pid: 106, sessionId: 'sess-ldb', name: 'ldb-review', cwd: dup.ldb, status: 'idle', startedAt: now - 86_400_000, updatedAt: now - 86_400_000 });
+    const processes = new Map([...dup.processes, [106, 'claude.exe']]);
+    const board = await boardFor(dup, async () => processes).read();
+    const ldb = board.sessions.filter((s) => s.sessionId === 'sess-ldb');
+    assert.equal(ldb.length, 1);
+    assert.equal(ldb[0].pid, 102);
+  } finally {
+    await Promise.all(readers.map((reader) => reader.settled()));
+    removeDir(dup.base);
+  }
+});
+
 test('each live session with the worktrees it holds, newest activity first; dead and outside-git ones apart', async () => {
   const board = await boardFor(fx).read();
   assert.deepEqual(board.sessions.map((s) => s.name), ['server-work', 'ldb-review', 'subagent']);
@@ -41,8 +57,8 @@ test('each live session with the worktrees it holds, newest activity first; dead
 
   const review = byName(board, 'ldb-review');
   assert.equal(review.waitingFor, 'permission to run gradle');
-  assert.deepEqual(review.held[0].others, [{ name: 'server-work', how: 'edits' }]);
-  assert.deepEqual(work.held[1].others, [{ name: 'ldb-review', how: 'runs' }]);
+  assert.deepEqual(review.held[0].others, [{ sessionId: 'sess-server', name: 'server-work', how: 'edits' }]);
+  assert.deepEqual(work.held[1].others, [{ sessionId: 'sess-ldb', name: 'ldb-review', how: 'runs' }]);
 });
 
 test('a session in a temporary worktree holds that one, not the main worktree around it', async () => {
